@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Network Monitoring Dashboard</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.5.4/socket.io.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            background: white;
+            padding: 20px 30px;
+            border-radius: 15px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        h1 {
+            color: #333;
+            font-size: 28px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+        }
+
+        button {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s;
+            font-size: 14px;
+        }
+
+        .btn-start {
+            background: #48bb78;
+            color: white;
+        }
+
+        .btn-start:hover {
+            background: #38a169;
+            transform: translateY(-2px);
+        }
+
+        .btn-stop {
+            background: #f56565;
+            color: white;
+        }
+
+        .btn-stop:hover {
+            background: #e53e3e;
+            transform: translateY(-2px);
+        }
+
+        .status {
+            display: inline-block;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: 600;
+            margin-left: 15px;
+        }
+
+        .status.active {
+            background: #c6f6d5;
+            color: #22543d;
+        }
+
+        .status.inactive {
+            background: #fed7d7;
+            color: #742a2a;
+        }
+
+        .dashboard {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .card {
+            background: white;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+        }
+
+        .card h3 {
+            color: #4a5568;
+            font-size: 16px;
+            margin-bottom: 15px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .metric-value {
+            font-size: 36px;
+            font-weight: bold;
+            color: #2d3748;
+            margin: 10px 0;
+        }
+
+        .metric-label {
+            color: #718096;
+            font-size: 14px;
+        }
+
+        .chart-container {
+            grid-column: span 2;
+            height: 300px;
+            position: relative;
+        }
+
+        .protocol-list, .ip-list {
+            list-style: none;
+        }
+
+        .protocol-list li, .ip-list li {
+            padding: 10px;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .protocol-list li:last-child, .ip-list li:last-child {
+            border-bottom: none;
+        }
+
+        .badge {
+            background: #667eea;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .chat-section {
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+            height: 500px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .chat-header {
+            padding: 20px;
+            border-bottom: 2px solid #e2e8f0;
+        }
+
+        .chat-header h3 {
+            color: #2d3748;
+            font-size: 20px;
+        }
+
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+        }
+
+        .message {
+            margin-bottom: 15px;
+            display: flex;
+            gap: 10px;
+        }
+
+        .message.user {
+            justify-content: flex-end;
+        }
+
+        .message-bubble {
+            padding: 12px 18px;
+            border-radius: 18px;
+            max-width: 70%;
+            word-wrap: break-word;
+            white-space: pre-wrap;
+        }
+
+        .message.user .message-bubble {
+            background: #667eea;
+            color: white;
+        }
+
+        .message.bot .message-bubble {
+            background: #e2e8f0;
+            color: #2d3748;
+        }
+
+        .chat-input {
+            padding: 20px;
+            border-top: 2px solid #e2e8f0;
+            display: flex;
+            gap: 10px;
+        }
+
+        .chat-input input {
+            flex: 1;
+            padding: 12px 20px;
+            border: 2px solid #e2e8f0;
+            border-radius: 25px;
+            font-size: 14px;
+            outline: none;
+        }
+
+        .chat-input input:focus {
+            border-color: #667eea;
+        }
+
+        .btn-send {
+            background: #667eea;
+            color: white;
+            padding: 12px 30px;
+            border-radius: 25px;
+        }
+
+        .btn-send:hover {
+            background: #5568d3;
+        }
+
+        .alert {
+            padding: 15px 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            display: none;
+        }
+
+        .alert.success {
+            background: #c6f6d5;
+            color: #22543d;
+            border: 2px solid #9ae6b4;
+        }
+
+        .alert.error {
+            background: #fed7d7;
+            color: #742a2a;
+            border: 2px solid #fc8181;
+        }
+
+        @media (max-width: 768px) {
+            .dashboard {
+                grid-template-columns: 1fr;
+            }
+            
+            .chart-container {
+                grid-column: span 1;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div id="alert" class="alert"></div>
+        
+        <header>
+            <div>
+                <h1>🔍 Network Monitor</h1>
+                <span id="status" class="status inactive">Inactive</span>
+            </div>
+            <div class="controls">
+                <button class="btn-start" onclick="startMonitoring()">Start Monitoring</button>
+                <button class="btn-stop" onclick="stopMonitoring()">Stop</button>
+            </div>
+        </header>
+
+        <div class="dashboard">
+            <div class="card">
+                <h3>📊 Bandwidth</h3>
+                <div class="metric-value" id="bandwidth">0</div>
+                <div class="metric-label">Mbps</div>
+            </div>
+
+            <div class="card">
+                <h3>📦 Total Packets</h3>
+                <div class="metric-value" id="packets">0</div>
+                <div class="metric-label">Captured</div>
+            </div>
+
+            <div class="card">
+                <h3>⏱️ Latency</h3>
+                <div class="metric-value" id="latency">0</div>
+                <div class="metric-label">ms</div>
+            </div>
+
+            <div class="card">
+                <h3>📉 Packet Loss</h3>
+                <div class="metric-value" id="loss">0</div>
+                <div class="metric-label">%</div>
+            </div>
+
+            <div class="card">
+                <h3>⚠️ Anomalies</h3>
+                <div class="metric-value" id="anomalies">0</div>
+                <div class="metric-label">Detected</div>
+            </div>
+
+            <div class="card">
+                <h3>⏰ Uptime</h3>
+                <div class="metric-value" id="uptime">0</div>
+                <div class="metric-label">seconds</div>
+            </div>
+
+            <div class="card">
+                <h3>🌐 Protocols</h3>
+                <ul class="protocol-list" id="protocols">
+                    <li>No data yet</li>
+                </ul>
+            </div>
+
+            <div class="card">
+                <h3>💻 Top Talkers</h3>
+                <ul class="ip-list" id="topTalkers">
+                    <li>No data yet</li>
+                </ul>
+            </div>
+
+            <div class="card chart-container">
+                <h3>📈 Bandwidth Over Time</h3>
+                <canvas id="bandwidthChart"></canvas>
+            </div>
+        </div>
+
+        <div class="chat-section">
+            <div class="chat-header">
+                <h3>💬 Ask Me Anything</h3>
+            </div>
+            <div class="chat-messages" id="chatMessages">
+                <div class="message bot">
+                    <div class="message-bubble">
+                        👋 Hi! I'm your network assistant. Ask me about bandwidth, latency, protocols, or type "help" for more options.
+                    </div>
+                </div>
+            </div>
+            <div class="chat-input">
+                <input type="text" id="chatInput" placeholder="Ask about your network..." 
+                       onkeypress="if(event.key==='Enter') sendMessage()">
+                <button class="btn-send" onclick="sendMessage()">Send</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let socket;
+        let bandwidthChart;
+        let bandwidthData = [];
+        let timeLabels = [];
+        let isConnected = false;
+
+        // Initialize chart
+        function initChart() {
+            const ctx = document.getElementById('bandwidthChart').getContext('2d');
+            bandwidthChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: timeLabels,
+                    datasets: [{
+                        label: 'Bandwidth (Mbps)',
+                        data: bandwidthData,
+                        borderColor: '#667eea',
+                        backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: true
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: 'Mbps'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Update chart
+        function updateChart(bandwidth) {
+            const now = new Date().toLocaleTimeString();
+            
+            if (bandwidthData.length > 30) {
+                bandwidthData.shift();
+                timeLabels.shift();
+            }
+            
+            bandwidthData.push(bandwidth);
+            timeLabels.push(now);
+            
+            if (bandwidthChart) {
+                bandwidthChart.update('none'); // Update without animation for smoother real-time updates
+            }
+        }
+
+        // Initialize Socket.IO connection
+        function initSocket() {
+            socket = io('http://localhost:5000', {
+                transports: ['websocket', 'polling']
+            });
+
+            socket.on('connect', () => {
+                console.log('Connected to server');
+                isConnected = true;
+                // Request current status on connection
+                socket.emit('request_status');
+            });
+
+            socket.on('disconnect', () => {
+                console.log('Disconnected from server');
+                isConnected = false;
+            });
+
+            socket.on('connection_response', (data) => {
+                console.log('Connection response:', data);
+                // Update status based on server state
+                if (data.is_sniffing) {
+                    updateStatusUI(true);
+                }
+            });
+
+            socket.on('metrics_update', (data) => {
+                console.log('Metrics update received:', data);
+                updateMetrics(data);
+            });
+
+            socket.on('status_update', (data) => {
+                updateStatusUI(data.is_sniffing);
+            });
+
+            socket.on('error', (data) => {
+                showAlert(data.message, 'error');
+            });
+
+            // Reconnect handling
+            socket.on('reconnect', () => {
+                console.log('Reconnected to server');
+                loadInitialMetrics();
+            });
+        }
+
+        // Update UI status
+        function updateStatusUI(isActive) {
+            const statusEl = document.getElementById('status');
+            if (isActive) {
+                statusEl.textContent = 'Active';
+                statusEl.className = 'status active';
+            } else {
+                statusEl.textContent = 'Inactive';
+                statusEl.className = 'status inactive';
+            }
+        }
+
+        // Update metrics display
+        function updateMetrics(data) {
+            document.getElementById('bandwidth').textContent = data.bandwidth_mbps.toFixed(2);
+            document.getElementById('packets').textContent = data.total_packets.toLocaleString();
+            document.getElementById('latency').textContent = data.avg_latency_ms.toFixed(2);
+            document.getElementById('loss').textContent = data.packet_loss_pct.toFixed(2);
+            document.getElementById('anomalies').textContent = data.anomalies_detected;
+            document.getElementById('uptime').textContent = data.uptime.toFixed(0);
+
+            // Update status
+            updateStatusUI(data.is_sniffing);
+
+            // Update protocols
+            const protocolsList = document.getElementById('protocols');
+            if (data.protocols && data.protocols.length > 0) {
+                protocolsList.innerHTML = data.protocols.map(p => 
+                    `<li>
+                        <span>${p.protocol}</span>
+                        <span class="badge">${p.count} (${p.percentage}%)</span>
+                    </li>`
+                ).join('');
+            }
+
+            // Update top talkers
+            const talkersList = document.getElementById('topTalkers');
+            if (data.top_talkers && data.top_talkers.length > 0) {
+                talkersList.innerHTML = data.top_talkers.map(t => 
+                    `<li>
+                        <span>${t.ip}</span>
+                        <span class="badge">${t.count}</span>
+                    </li>`
+                ).join('');
+            }
+
+            // Update chart
+            updateChart(data.bandwidth_mbps);
+        }
+
+        // Start monitoring
+        async function startMonitoring() {
+            try {
+                const response = await fetch('/api/start', { method: 'POST' });
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    updateStatusUI(true);
+                    showAlert('Monitoring started successfully!', 'success');
+                } else {
+                    showAlert(data.message, 'error');
+                }
+            } catch (error) {
+                showAlert('Failed to start monitoring', 'error');
+            }
+        }
+
+        // Stop monitoring
+        async function stopMonitoring() {
+            try {
+                const response = await fetch('/api/stop', { method: 'POST' });
+                const data = await response.json();
+                
+                updateStatusUI(false);
+                showAlert('Monitoring stopped', 'success');
+            } catch (error) {
+                showAlert('Failed to stop monitoring', 'error');
+            }
+        }
+
+        // Send chat message
+        async function sendMessage() {
+            const input = document.getElementById('chatInput');
+            const message = input.value.trim();
+            
+            if (!message) return;
+            
+            // Display user message
+            addMessage(message, 'user');
+            input.value = '';
+            
+            try {
+                const response = await fetch('/api/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message })
+                });
+                
+                const data = await response.json();
+                addMessage(data.response, 'bot');
+            } catch (error) {
+                addMessage('Sorry, I encountered an error.', 'bot');
+            }
+        }
+
+        // Add message to chat
+        function addMessage(text, sender) {
+            const messagesDiv = document.getElementById('chatMessages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${sender}`;
+            messageDiv.innerHTML = `<div class="message-bubble">${text}</div>`;
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        // Show alert
+        function showAlert(message, type) {
+            const alert = document.getElementById('alert');
+            alert.textContent = message;
+            alert.className = `alert ${type}`;
+            alert.style.display = 'block';
+            
+            setTimeout(() => {
+                alert.style.display = 'none';
+            }, 5000);
+        }
+
+        // Load initial metrics
+        async function loadInitialMetrics() {
+            try {
+                const response = await fetch('/api/metrics');
+                const data = await response.json();
+                updateMetrics(data);
+            } catch (error) {
+                console.error('Failed to load initial metrics');
+            }
+        }
+
+        // Initialize on load
+        window.onload = () => {
+            console.log('Initializing dashboard...');
+            initChart();
+            initSocket();
+            loadInitialMetrics();
+        };
+
+        // Periodic status check (fallback if WebSocket fails)
+        setInterval(() => {
+            if (!isConnected) {
+                loadInitialMetrics();
+            }
+        }, 5000);
+    </script>
+</body>
+</html>
