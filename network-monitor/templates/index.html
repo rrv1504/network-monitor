@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Network Monitoring Dashboard</title>
+    <title>AI Network Monitoring Dashboard</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.5.4/socket.io.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
     <style>
@@ -34,16 +34,39 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 15px;
         }
 
         h1 {
             color: #333;
             font-size: 28px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .ai-badge {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
         }
 
         .controls {
             display: flex;
             gap: 10px;
+            align-items: center;
         }
 
         button {
@@ -56,12 +79,17 @@
             font-size: 14px;
         }
 
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
         .btn-start {
             background: #48bb78;
             color: white;
         }
 
-        .btn-start:hover {
+        .btn-start:hover:not(:disabled) {
             background: #38a169;
             transform: translateY(-2px);
         }
@@ -71,18 +99,19 @@
             color: white;
         }
 
-        .btn-stop:hover {
+        .btn-stop:hover:not(:disabled) {
             background: #e53e3e;
             transform: translateY(-2px);
         }
 
         .status {
-            display: inline-block;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
             padding: 8px 16px;
             border-radius: 20px;
             font-size: 14px;
             font-weight: 600;
-            margin-left: 15px;
         }
 
         .status.active {
@@ -93,6 +122,26 @@
         .status.inactive {
             background: #fed7d7;
             color: #742a2a;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+
+        .status.active .status-dot {
+            background: #22543d;
+        }
+
+        .status.inactive .status-dot {
+            background: #742a2a;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
         }
 
         .dashboard {
@@ -107,14 +156,23 @@
             padding: 25px;
             border-radius: 15px;
             box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.15);
         }
 
         .card h3 {
             color: #4a5568;
-            font-size: 16px;
+            font-size: 14px;
             margin-bottom: 15px;
             text-transform: uppercase;
             letter-spacing: 1px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
         }
 
         .metric-value {
@@ -137,14 +195,21 @@
 
         .protocol-list, .ip-list {
             list-style: none;
+            max-height: 250px;
+            overflow-y: auto;
         }
 
         .protocol-list li, .ip-list li {
-            padding: 10px;
+            padding: 12px;
             border-bottom: 1px solid #e2e8f0;
             display: flex;
             justify-content: space-between;
             align-items: center;
+            transition: background 0.2s;
+        }
+
+        .protocol-list li:hover, .ip-list li:hover {
+            background: #f7fafc;
         }
 
         .protocol-list li:last-child, .ip-list li:last-child {
@@ -172,23 +237,76 @@
         .chat-header {
             padding: 20px;
             border-bottom: 2px solid #e2e8f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
         }
 
         .chat-header h3 {
             color: #2d3748;
             font-size: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .ai-status {
+            font-size: 12px;
+            color: #718096;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .ai-status.active {
+            color: #48bb78;
+        }
+
+        .ai-status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #48bb78;
+            animation: pulse 2s infinite;
         }
 
         .chat-messages {
             flex: 1;
             overflow-y: auto;
             padding: 20px;
+            background: #f7fafc;
+        }
+
+        .chat-messages::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .chat-messages::-webkit-scrollbar-track {
+            background: #e2e8f0;
+            border-radius: 10px;
+        }
+
+        .chat-messages::-webkit-scrollbar-thumb {
+            background: #cbd5e0;
+            border-radius: 10px;
         }
 
         .message {
             margin-bottom: 15px;
             display: flex;
             gap: 10px;
+            animation: fadeIn 0.3s;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
         }
 
         .message.user {
@@ -201,16 +319,64 @@
             max-width: 70%;
             word-wrap: break-word;
             white-space: pre-wrap;
+            line-height: 1.5;
         }
 
         .message.user .message-bubble {
-            background: #667eea;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             color: white;
+            border-bottom-right-radius: 4px;
         }
 
         .message.bot .message-bubble {
-            background: #e2e8f0;
+            background: white;
             color: #2d3748;
+            border: 1px solid #e2e8f0;
+            border-bottom-left-radius: 4px;
+        }
+
+        .typing-indicator {
+            display: none;
+            padding: 12px 18px;
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 18px;
+            border-bottom-left-radius: 4px;
+            width: fit-content;
+        }
+
+        .typing-indicator.active {
+            display: block;
+        }
+
+        .typing-dots {
+            display: flex;
+            gap: 4px;
+        }
+
+        .typing-dots span {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #cbd5e0;
+            animation: typing 1.4s infinite;
+        }
+
+        .typing-dots span:nth-child(2) {
+            animation-delay: 0.2s;
+        }
+
+        .typing-dots span:nth-child(3) {
+            animation-delay: 0.4s;
+        }
+
+        @keyframes typing {
+            0%, 60%, 100% {
+                transform: translateY(0);
+            }
+            30% {
+                transform: translateY(-10px);
+            }
         }
 
         .chat-input {
@@ -218,6 +384,7 @@
             border-top: 2px solid #e2e8f0;
             display: flex;
             gap: 10px;
+            background: white;
         }
 
         .chat-input input {
@@ -227,6 +394,7 @@
             border-radius: 25px;
             font-size: 14px;
             outline: none;
+            transition: border-color 0.3s;
         }
 
         .chat-input input:focus {
@@ -234,14 +402,117 @@
         }
 
         .btn-send {
-            background: #667eea;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             color: white;
             padding: 12px 30px;
             border-radius: 25px;
         }
 
-        .btn-send:hover {
-            background: #5568d3;
+        .btn-send:hover:not(:disabled) {
+            opacity: 0.9;
+            transform: translateY(-2px);
+        }
+
+        .btn-export {
+            background: #4299e1;
+            color: white;
+            padding: 12px 20px;
+            border-radius: 8px;
+        }
+
+        .btn-export:hover {
+            background: #3182ce;
+            transform: translateY(-2px);
+        }
+
+        .btn-clear {
+            background: transparent;
+            color: #718096;
+            padding: 8px 16px;
+            font-size: 12px;
+            border: 1px solid #e2e8f0;
+            border-radius: 20px;
+        }
+
+        .btn-clear:hover {
+            background: #f7fafc;
+            color: #2d3748;
+        }
+
+        .network-health {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            margin-left: 10px;
+        }
+
+        .network-health.good {
+            background: #c6f6d5;
+            color: #22543d;
+        }
+
+        .network-health.warning {
+            background: #feebc8;
+            color: #7c2d12;
+        }
+
+        .network-health.critical {
+            background: #fed7d7;
+            color: #742a2a;
+        }
+
+        .health-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+
+        .network-health.good .health-dot {
+            background: #22543d;
+        }
+
+        .network-health.warning .health-dot {
+            background: #7c2d12;
+        }
+
+        .network-health.critical .health-dot {
+            background: #742a2a;
+        }
+
+        .shortcuts-info {
+            font-size: 11px;
+            color: #a0aec0;
+            text-align: center;
+            padding: 10px;
+            border-top: 1px solid #e2e8f0;
+        }
+
+        .quick-questions {
+            display: flex;
+            gap: 8px;
+            padding: 0 20px 15px;
+            flex-wrap: wrap;
+        }
+
+        .quick-question-btn {
+            padding: 8px 16px;
+            background: #f7fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 20px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .quick-question-btn:hover {
+            background: #667eea;
+            color: white;
+            border-color: #667eea;
         }
 
         .alert {
@@ -249,6 +520,18 @@
             border-radius: 10px;
             margin-bottom: 20px;
             display: none;
+            animation: slideDown 0.3s;
+        }
+
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
         }
 
         .alert.success {
@@ -271,6 +554,34 @@
             .chart-container {
                 grid-column: span 1;
             }
+
+            header {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .controls {
+                justify-content: center;
+            }
+
+            .message-bubble {
+                max-width: 85%;
+            }
+        }
+
+        .loading {
+            display: inline-block;
+            width: 14px;
+            height: 14px;
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
         }
     </style>
 </head>
@@ -279,13 +590,32 @@
         <div id="alert" class="alert"></div>
         
         <header>
-            <div>
-                <h1>🔍 Network Monitor</h1>
-                <span id="status" class="status inactive">Inactive</span>
+            <div class="header-left">
+                <div>
+                    <h1>
+                        🔍 Network Monitor
+                        <span class="ai-badge">🤖 AI Powered</span>
+                    </h1>
+                    <span id="status" class="status inactive">
+                        <span class="status-dot"></span>
+                        Inactive
+                    </span>
+                    <span id="networkHealth" class="network-health good" style="display: none;">
+                        <span class="health-dot"></span>
+                        <span id="healthText">Healthy</span>
+                    </span>
+                </div>
             </div>
             <div class="controls">
-                <button class="btn-start" onclick="startMonitoring()">Start Monitoring</button>
-                <button class="btn-stop" onclick="stopMonitoring()">Stop</button>
+                <button id="startBtn" class="btn-start" onclick="startMonitoring()">
+                    Start Monitoring
+                </button>
+                <button id="stopBtn" class="btn-stop" onclick="stopMonitoring()" disabled>
+                    Stop
+                </button>
+                <button class="btn-export" onclick="exportData()" title="Export data (Ctrl+E)">
+                    📊 Export
+                </button>
             </div>
         </header>
 
@@ -348,19 +678,37 @@
 
         <div class="chat-section">
             <div class="chat-header">
-                <h3>💬 Ask Me Anything</h3>
+                <h3>💬 AI Network Assistant</h3>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <button class="btn-clear" onclick="clearChat()" title="Clear chat history">
+                        Clear
+                    </button>
+                    <div class="ai-status active">
+                        <span class="ai-status-dot"></span>
+                        Gemini AI Active
+                    </div>
+                </div>
+            </div>
+            <div class="quick-questions">
+                <button class="quick-question-btn" onclick="askQuestion('What is my current bandwidth?')">Current Bandwidth</button>
+                <button class="quick-question-btn" onclick="askQuestion('Give me a network summary')">Network Summary</button>
+                <button class="quick-question-btn" onclick="askQuestion('Are there any security concerns?')">Security Check</button>
+                <button class="quick-question-btn" onclick="askQuestion('Explain protocol distribution')">Protocols</button>
             </div>
             <div class="chat-messages" id="chatMessages">
                 <div class="message bot">
                     <div class="message-bubble">
-                        👋 Hi! I'm your network assistant. Ask me about bandwidth, latency, protocols, or type "help" for more options.
+                        👋 Hi! I'm your AI-powered network assistant. I can help you understand your network traffic, identify issues, and answer questions about bandwidth, latency, protocols, and more. Ask me anything!
                     </div>
                 </div>
             </div>
             <div class="chat-input">
-                <input type="text" id="chatInput" placeholder="Ask about your network..." 
+                <input type="text" id="chatInput" placeholder="Ask me anything about your network... (Ctrl+K to focus)" 
                        onkeypress="if(event.key==='Enter') sendMessage()">
-                <button class="btn-send" onclick="sendMessage()">Send</button>
+                <button id="sendBtn" class="btn-send" onclick="sendMessage()">Send</button>
+            </div>
+            <div class="shortcuts-info">
+                💡 Tips: Ctrl+K (focus chat) | Ctrl+E (export data) | Enter to send
             </div>
         </div>
     </div>
@@ -371,6 +719,7 @@
         let bandwidthData = [];
         let timeLabels = [];
         let isConnected = false;
+        let isMonitoring = false;
 
         // Initialize chart
         function initChart() {
@@ -385,7 +734,9 @@
                         borderColor: '#667eea',
                         backgroundColor: 'rgba(102, 126, 234, 0.1)',
                         tension: 0.4,
-                        fill: true
+                        fill: true,
+                        pointRadius: 3,
+                        pointHoverRadius: 5
                     }]
                 },
                 options: {
@@ -403,7 +754,17 @@
                                 display: true,
                                 text: 'Mbps'
                             }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Time'
+                            }
                         }
+                    },
+                    interaction: {
+                        intersect: false,
+                        mode: 'index'
                     }
                 }
             });
@@ -422,7 +783,7 @@
             timeLabels.push(now);
             
             if (bandwidthChart) {
-                bandwidthChart.update('none'); // Update without animation for smoother real-time updates
+                bandwidthChart.update('none');
             }
         }
 
@@ -435,7 +796,6 @@
             socket.on('connect', () => {
                 console.log('Connected to server');
                 isConnected = true;
-                // Request current status on connection
                 socket.emit('request_status');
             });
 
@@ -446,7 +806,6 @@
 
             socket.on('connection_response', (data) => {
                 console.log('Connection response:', data);
-                // Update status based on server state
                 if (data.is_sniffing) {
                     updateStatusUI(true);
                 }
@@ -465,7 +824,6 @@
                 showAlert(data.message, 'error');
             });
 
-            // Reconnect handling
             socket.on('reconnect', () => {
                 console.log('Reconnected to server');
                 loadInitialMetrics();
@@ -474,13 +832,21 @@
 
         // Update UI status
         function updateStatusUI(isActive) {
+            isMonitoring = isActive;
             const statusEl = document.getElementById('status');
+            const startBtn = document.getElementById('startBtn');
+            const stopBtn = document.getElementById('stopBtn');
+            
             if (isActive) {
-                statusEl.textContent = 'Active';
+                statusEl.innerHTML = '<span class="status-dot"></span> Active';
                 statusEl.className = 'status active';
+                startBtn.disabled = true;
+                stopBtn.disabled = false;
             } else {
-                statusEl.textContent = 'Inactive';
+                statusEl.innerHTML = '<span class="status-dot"></span> Inactive';
                 statusEl.className = 'status inactive';
+                startBtn.disabled = false;
+                stopBtn.disabled = true;
             }
         }
 
@@ -493,8 +859,8 @@
             document.getElementById('anomalies').textContent = data.anomalies_detected;
             document.getElementById('uptime').textContent = data.uptime.toFixed(0);
 
-            // Update status
             updateStatusUI(data.is_sniffing);
+            updateNetworkHealth(data);
 
             // Update protocols
             const protocolsList = document.getElementById('protocols');
@@ -518,50 +884,78 @@
                 ).join('');
             }
 
-            // Update chart
             updateChart(data.bandwidth_mbps);
         }
 
         // Start monitoring
         async function startMonitoring() {
+            const startBtn = document.getElementById('startBtn');
+            startBtn.disabled = true;
+            startBtn.innerHTML = '<span class="loading"></span> Starting...';
+            
             try {
                 const response = await fetch('/api/start', { method: 'POST' });
                 const data = await response.json();
                 
                 if (data.status === 'success') {
                     updateStatusUI(true);
-                    showAlert('Monitoring started successfully!', 'success');
+                    showAlert('Monitoring started successfully! 🚀', 'success');
                 } else {
                     showAlert(data.message, 'error');
+                    startBtn.disabled = false;
                 }
             } catch (error) {
-                showAlert('Failed to start monitoring', 'error');
+                showAlert('Failed to start monitoring. Make sure you have admin/root privileges.', 'error');
+                startBtn.disabled = false;
+            } finally {
+                startBtn.innerHTML = 'Start Monitoring';
             }
         }
 
         // Stop monitoring
         async function stopMonitoring() {
+            const stopBtn = document.getElementById('stopBtn');
+            stopBtn.disabled = true;
+            stopBtn.innerHTML = '<span class="loading"></span> Stopping...';
+            
             try {
                 const response = await fetch('/api/stop', { method: 'POST' });
                 const data = await response.json();
                 
                 updateStatusUI(false);
-                showAlert('Monitoring stopped', 'success');
+                showAlert('Monitoring stopped ⏸️', 'success');
             } catch (error) {
                 showAlert('Failed to stop monitoring', 'error');
+            } finally {
+                stopBtn.innerHTML = 'Stop';
+                stopBtn.disabled = false;
             }
+        }
+
+        // Ask quick question
+        function askQuestion(question) {
+            document.getElementById('chatInput').value = question;
+            sendMessage();
         }
 
         // Send chat message
         async function sendMessage() {
             const input = document.getElementById('chatInput');
+            const sendBtn = document.getElementById('sendBtn');
             const message = input.value.trim();
             
             if (!message) return;
             
+            // Disable input while processing
+            input.disabled = true;
+            sendBtn.disabled = true;
+            
             // Display user message
             addMessage(message, 'user');
             input.value = '';
+            
+            // Show typing indicator
+            showTypingIndicator();
             
             try {
                 const response = await fetch('/api/chat', {
@@ -571,9 +965,44 @@
                 });
                 
                 const data = await response.json();
+                hideTypingIndicator();
+                
                 addMessage(data.response, 'bot');
+                
             } catch (error) {
-                addMessage('Sorry, I encountered an error.', 'bot');
+                hideTypingIndicator();
+                addMessage('Sorry, I encountered an error processing your request. Please try again.', 'bot');
+            } finally {
+                input.disabled = false;
+                sendBtn.disabled = false;
+                input.focus();
+            }
+        }
+
+        // Show typing indicator
+        function showTypingIndicator() {
+            const messagesDiv = document.getElementById('chatMessages');
+            const indicator = document.createElement('div');
+            indicator.className = 'message bot';
+            indicator.id = 'typingIndicator';
+            indicator.innerHTML = `
+                <div class="typing-indicator active">
+                    <div class="typing-dots">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                    </div>
+                </div>
+            `;
+            messagesDiv.appendChild(indicator);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        // Hide typing indicator
+        function hideTypingIndicator() {
+            const indicator = document.getElementById('typingIndicator');
+            if (indicator) {
+                indicator.remove();
             }
         }
 
@@ -582,7 +1011,22 @@
             const messagesDiv = document.getElementById('chatMessages');
             const messageDiv = document.createElement('div');
             messageDiv.className = `message ${sender}`;
-            messageDiv.innerHTML = `<div class="message-bubble">${text}</div>`;
+            
+            // Format text for better readability - handle markdown-style formatting
+            let formattedText = text
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')  // Bold text
+                .replace(/\*(.*?)\*/g, '<em>$1</em>')              // Italic text
+                .replace(/\n\n/g, '</p><p>')                        // Paragraphs
+                .replace(/\n/g, '<br>')                             // Line breaks
+                .replace(/^- /gm, '• ')                             // Bullet points
+                .replace(/^\* /gm, '• ');                           // Alternative bullets
+            
+            // Wrap in paragraph tags if not already wrapped
+            if (!formattedText.includes('<p>')) {
+                formattedText = '<p>' + formattedText + '</p>';
+            }
+            
+            messageDiv.innerHTML = `<div class="message-bubble">${formattedText}</div>`;
             messagesDiv.appendChild(messageDiv);
             messagesDiv.scrollTop = messagesDiv.scrollHeight;
         }
@@ -610,9 +1054,105 @@
             }
         }
 
+        // Network health indicator
+        function updateNetworkHealth(data) {
+            const healthEl = document.getElementById('networkHealth');
+            const healthTextEl = document.getElementById('healthText');
+            
+            if (!isMonitoring) {
+                healthEl.style.display = 'none';
+                return;
+            }
+
+            healthEl.style.display = 'inline-flex';
+            
+            let health = 'good';
+            let healthText = 'Healthy';
+            let issues = [];
+
+            if (data.packet_loss_pct > 2) {
+                health = 'warning';
+                issues.push('High packet loss');
+            }
+            if (data.avg_latency_ms > 100) {
+                health = 'warning';
+                issues.push('High latency');
+            }
+            if (data.anomalies_detected > 10) {
+                health = 'critical';
+                issues.push('Many anomalies');
+            }
+
+            if (issues.length > 0) {
+                healthText = issues.join(', ');
+                if (health === 'critical') {
+                    healthText = '⚠️ ' + healthText;
+                }
+            }
+
+            healthEl.className = `network-health ${health}`;
+            healthTextEl.textContent = healthText;
+        }
+
+        // Export data functionality
+        function exportData() {
+            const summary = {
+                timestamp: new Date().toISOString(),
+                metrics: {
+                    bandwidth: document.getElementById('bandwidth').textContent,
+                    packets: document.getElementById('packets').textContent,
+                    latency: document.getElementById('latency').textContent,
+                    packetLoss: document.getElementById('loss').textContent,
+                    anomalies: document.getElementById('anomalies').textContent,
+                    uptime: document.getElementById('uptime').textContent
+                },
+                bandwidthHistory: {
+                    labels: timeLabels,
+                    data: bandwidthData
+                }
+            };
+
+            const dataStr = JSON.stringify(summary, null, 2);
+            const dataBlob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(dataBlob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `network-monitor-${Date.now()}.json`;
+            link.click();
+            URL.revokeObjectURL(url);
+            showAlert('Data exported successfully! 📊', 'success');
+        }
+
+        // Clear chat history
+        function clearChat() {
+            const messagesDiv = document.getElementById('chatMessages');
+            messagesDiv.innerHTML = `
+                <div class="message bot">
+                    <div class="message-bubble">
+                        Chat history cleared. How can I help you?
+                    </div>
+                </div>
+            `;
+            showAlert('Chat history cleared ✨', 'success');
+        }
+
+        // Keyboard shortcuts
+        document.addEventListener('keydown', (e) => {
+            // Ctrl/Cmd + K to focus chat input
+            if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+                e.preventDefault();
+                document.getElementById('chatInput').focus();
+            }
+            // Ctrl/Cmd + E to export data
+            if ((e.ctrlKey || e.metaKey) && e.key === 'e') {
+                e.preventDefault();
+                exportData();
+            }
+        });
+
         // Initialize on load
         window.onload = () => {
-            console.log('Initializing dashboard...');
+            console.log('Initializing AI Network Monitoring Dashboard...');
             initChart();
             initSocket();
             loadInitialMetrics();

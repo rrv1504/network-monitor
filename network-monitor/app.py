@@ -1,5 +1,5 @@
 """
-Flask Backend for Network Monitoring Chatbot
+Flask Backend for Network Monitoring Chatbot with Gemini AI
 Provides REST API and WebSocket support for real-time updates
 """
 
@@ -15,11 +15,27 @@ import statistics
 from sklearn.ensemble import IsolationForest
 import numpy as np
 import json
+import google.generativeai as genai
+import os
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'your-secret-key-here'
 CORS(app)
 socketio = SocketIO(app, cors_allowed_origins="*", async_mode='threading')
+
+# Configure Gemini API
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', 'AIzaSyAbH-8ZF2tAGBZsUu0GJOVxv6XiR-CqrnU')
+
+# Validate API key on startup
+if GEMINI_API_KEY and GEMINI_API_KEY != 'AIzaSyAbH-8ZF2tAGBZsUu0GJOVxv6XiR-CqrnU':
+    try:
+        genai.configure(api_key=GEMINI_API_KEY)
+        print("✓ Gemini API key configured")
+    except Exception as e:
+        print(f"✗ Failed to configure Gemini API: {e}")
+else:
+    print("⚠ Gemini API key not set! Using fallback mode only.")
+    print("  Set GEMINI_API_KEY environment variable to enable AI features.")
 
 class NetworkMonitor:
     def __init__(self, max_packets=1000):
@@ -42,6 +58,37 @@ class NetworkMonitor:
         self.start_time = None
         self.update_thread = None
         self.stop_sniff = threading.Event()
+        
+        # Initialize Gemini model
+        try:
+            # Try multiple model names in order of preference (based on available models)
+            model_names = [
+                'gemini-2.5-flash',           # Latest stable flash model
+                'gemini-2.0-flash',           # Stable 2.0 flash
+                'gemini-flash-latest',        # Always latest flash
+                'gemini-2.5-pro',             # Pro model (more capable)
+                'gemini-pro-latest'           # Latest pro model
+            ]
+            
+            self.gemini_model = None
+            for model_name in model_names:
+                try:
+                    self.gemini_model = genai.GenerativeModel(model_name)
+                    self.chat_session = self.gemini_model.start_chat(history=[])
+                    print(f"✓ Gemini API initialized successfully with model: {model_name}")
+                    break
+                except Exception as model_error:
+                    print(f"  Could not use model {model_name}: {model_error}")
+                    continue
+            
+            if not self.gemini_model:
+                raise Exception("No compatible Gemini model found")
+                
+        except Exception as e:
+            print(f"⚠ Warning: Could not initialize Gemini API: {e}")
+            print("  Falling back to basic query processing")
+            self.gemini_model = None
+            self.chat_session = None
         
     def packet_handler(self, packet):
         """Process each captured packet"""
@@ -228,8 +275,87 @@ class NetworkMonitor:
             'is_sniffing': self.is_sniffing
         }
     
-    def process_query(self, query):
-        """Process chatbot query"""
+    def get_network_context(self):
+        """Get current network context for AI"""
+        summary = self.get_summary()
+        context = f"""
+Current Network Statistics:
+- Monitoring Status: {'Active' if self.is_sniffing else 'Inactive'}
+- Uptime: {summary['uptime']:.0f} seconds
+- Total Packets Captured: {summary['total_packets']}
+- Total Data: {summary['total_bytes'] / (1024*1024):.2f} MB
+- Current Bandwidth: {summary['bandwidth_mbps']} Mbps
+- Average Latency: {summary['avg_latency_ms']} ms
+- Packet Loss: {summary['packet_loss_pct']}%
+- Anomalies Detected: {summary['anomalies_detected']}
+
+Protocol Distribution:
+{self._format_protocols(summary['protocols'])}
+
+Top Active IPs:
+{self._format_top_talkers(summary['top_talkers'])}
+"""
+        return context
+    
+    def _format_protocols(self, protocols):
+        if not protocols:
+            return "No protocol data available"
+        return "\n".join([f"- {p['protocol']}: {p['count']} packets ({p['percentage']}%)" 
+                         for p in protocols])
+    
+    def _format_top_talkers(self, talkers):
+        if not talkers:
+            return "No IP data available"
+        return "\n".join([f"- {t['ip']}: {t['count']} packets" for t in talkers])
+    
+    def process_query_with_gemini(self, query):
+        """Process query using Gemini AI"""
+        if not self.gemini_model or not self.chat_session:
+            return self.process_query_fallback(query)
+        
+        try:
+            # Get current network context
+            network_context = self.get_network_context()
+            
+            # Create prompt for Gemini
+            prompt = f"""You are a helpful network monitoring assistant. You have access to real-time network statistics.
+
+{network_context}
+
+User Question: {query}
+
+Please provide a helpful, concise response based on the current network data. If the user asks about specific metrics, refer to the data above. Be conversational and friendly. If you detect any concerning patterns (high packet loss, many anomalies, unusual bandwidth), mention them proactively.
+
+FORMATTING GUIDELINES:
+- Use **bold** for important terms and metrics
+- Use bullet points (starting with * or -) for lists
+- Add blank lines between paragraphs for readability
+- Keep your response under 200 words
+- Make it easy to scan and read in a chat interface"""
+
+            # Get response from Gemini with timeout
+            response = self.chat_session.send_message(
+                prompt,
+                generation_config=genai.types.GenerationConfig(
+                    temperature=0.7,
+                    max_output_tokens=500,
+                )
+            )
+            return response.text
+            
+        except Exception as e:
+            error_msg = str(e)
+            print(f"⚠ Gemini API error: {error_msg}")
+            
+            # Check if it's a model not found error
+            if "not found" in error_msg or "404" in error_msg:
+                print("  Try updating to: gemini-2.5-flash or gemini-2.0-flash")
+            
+            # Fall back to basic processing
+            return self.process_query_fallback(query)
+    
+    def process_query_fallback(self, query):
+        """Fallback query processing without AI"""
         query = query.lower().strip()
         
         if any(word in query for word in ['bandwidth', 'speed', 'throughput', 'mbps']):
@@ -281,7 +407,8 @@ Anomalies: {summary['anomalies_detected']}"""
 - Protocol distribution
 - Top talkers/active IPs
 - Anomalies/suspicious activity
-- Summary/overview/stats"""
+- Summary/overview/stats
+- Ask me anything about your network!"""
         
         else:
             return "I didn't understand that. Try asking about bandwidth, latency, protocols, or type 'help'."
@@ -320,10 +447,10 @@ def get_status():
 
 @app.route('/api/chat', methods=['POST'])
 def chat():
-    """Process chat message"""
+    """Process chat message with Gemini AI"""
     data = request.get_json()
     query = data.get('message', '')
-    response = monitor.process_query(query)
+    response = monitor.process_query_with_gemini(query)
     return jsonify({'response': response})
 
 @socketio.on('connect')
@@ -348,6 +475,10 @@ def handle_status_request():
     emit('status_update', {'is_sniffing': monitor.is_sniffing})
 
 if __name__ == '__main__':
-    print("Starting Network Monitoring Server...")
+    print("=" * 60)
+    print("Starting Network Monitoring Server with Gemini AI...")
+    print("=" * 60)
+    print(f"Gemini API Status: {'Configured' if GEMINI_API_KEY != 'your-gemini-api-key-here' else 'NOT CONFIGURED'}")
     print("Access the dashboard at: http://localhost:5000")
+    print("=" * 60)
     socketio.run(app, debug=True, host='0.0.0.0', port=5000, allow_unsafe_werkzeug=True)
